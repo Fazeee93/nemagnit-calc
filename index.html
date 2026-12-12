@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Калькулятор · Немагніт</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --bg2: var(--tg-theme-secondary-bg-color, #f1f2f5);
+    --text: var(--tg-theme-text-color, #15171a);
+    --hint: var(--tg-theme-hint-color, #8a8f98);
+    --accent: var(--tg-theme-button-color, #2a7fd4);
+    --accent-text: var(--tg-theme-button-text-color, #ffffff);
+    --section: var(--tg-theme-section-bg-color, var(--bg));
+    --header: var(--tg-theme-section-header-text-color, var(--accent));
+    --sep: color-mix(in srgb, var(--hint) 22%, transparent);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg2); color: var(--text);
+    font: 16px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+
+  .top { position: sticky; top: 0; z-index: 5; background: var(--bg2); padding: 12px 14px 8px; }
+  .title { display: flex; align-items: baseline; justify-content: space-between; margin: 2px 2px 10px; }
+  .title h1 { font-size: 20px; margin: 0; font-weight: 700; letter-spacing: -.01em; }
+  .title span { color: var(--hint); font-size: 13px; }
+  .search { width: 100%; border: 0; border-radius: 12px; padding: 11px 14px; font-size: 16px;
+    background: var(--section); color: var(--text); outline: none; }
+  .search::placeholder { color: var(--hint); }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 2px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; border: 0; border-radius: 999px; padding: 6px 12px; font-size: 14px;
+    background: var(--section); color: var(--text); }
+
+  section { margin: 10px 14px 0; }
+  section h2 { font-size: 13px; font-weight: 600; color: var(--header); margin: 16px 4px 6px; }
+  .card { background: var(--section); border-radius: 14px; overflow: hidden; }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center;
+    padding: 11px 12px 11px 14px; border-top: 1px solid var(--sep); position: relative; }
+  .row:first-child { border-top: 0; }
+  .row.on::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px;
+    border-radius: 0 3px 3px 0; background: var(--accent); }
+  .name { font-size: 15px; }
+  .price { color: var(--hint); font-size: 13px; margin-top: 2px; }
+  .sum { grid-column: 1 / -1; font-size: 13px; color: var(--accent); font-weight: 600; display: none; }
+  .row.on .sum { display: block; }
+  .inputs { display: flex; gap: 6px; }
+  .field { display: flex; align-items: center; background: var(--bg2); border-radius: 10px; padding: 0 9px 0 0; }
+  .field input { width: 64px; border: 0; background: transparent; color: var(--text); text-align: right;
+    font-size: 16px; padding: 9px 4px 9px 8px; outline: none; font-variant-numeric: tabular-nums; }
+  .field input::placeholder { color: var(--hint); }
+  .field small { color: var(--hint); font-size: 13px; }
+  .field.pct input { width: 46px; }
+  .empty { text-align: center; color: var(--hint); padding: 40px 20px; }
+
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--section);
+    border-top: 1px solid var(--sep); padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .bar .total { font-size: 13px; color: var(--hint); }
+  .bar .total b { display: block; font-size: 22px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .bar button { border: 0; border-radius: 12px; padding: 13px 18px; font-size: 16px; font-weight: 600;
+    background: var(--accent); color: var(--accent-text); }
+  .bar button:disabled { opacity: .45; }
+  .bar .clear { background: transparent; color: var(--hint); padding: 13px 6px; font-weight: 500; }
+  body.tg .bar button.send { display: none; }   /* у Telegram — рідна кнопка внизу */
+  .note { margin: 18px 18px 0; color: var(--hint); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="title"><h1>Калькулятор</h1><span id="date"></span></div>
+  <input class="search" id="q" type="search" placeholder="Пошук: срібло 925, мідь, припій…" autocomplete="off">
+  <div class="chips" id="chips"></div>
+</div>
+<main id="list"></main>
+<p class="note">Впишіть кількість навпроти того, що здаєте, — сума порахується одразу.<br>Ціни актуальні на момент відкриття.</p>
+<div class="bar">
+  <div class="total">Разом<b id="total">0 грн</b></div>
+  <div><button class="clear" id="clear" hidden>Очистити</button><button class="send" id="send" disabled>Оформити</button></div>
+</div>
+
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+const inTg = !!(tg && tg.initData !== undefined && tg.platform && tg.platform !== "unknown");
+if (inTg) { document.body.classList.add("tg"); tg.ready(); tg.expand(); }
+
+const fmt = (x) => {
+  const small = Math.abs(x) < 100 && Math.abs(x - Math.round(x)) >= 0.005;
+  return small ? x.toFixed(2) : Math.round(x).toLocaleString("uk-UA").replace(/ /g, " ");
+};
+const num = (s) => { const v = parseFloat(String(s).replace(",", ".").replace(/\s/g, "")); return isFinite(v) && v > 0 ? v : 0; };
+
+async function loadData() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const z = p.get("z");
+  if (!z) throw new Error("no data");
+  const b64 = z.replace(/-/g, "+").replace(/_/g, "/");
+  const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return JSON.parse(await new Response(stream).text());
+}
+
+const state = {};      // id -> {q, p}
+let items = [];        // flat list
+
+function render(data) {
+  document.getElementById("date").textContent = data.d || "";
+  const list = document.getElementById("list"), chips = document.getElementById("chips");
+  data.g.forEach(([group, rows], gi) => {
+    const sec = document.createElement("section");
+    sec.id = "g" + gi;
+    sec.innerHTML = `<h2></h2><div class="card"></div>`;
+    sec.querySelector("h2").textContent = group;
+    const card = sec.querySelector(".card");
+    rows.forEach(([id, title, unit, price, pct]) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML = `<div><div class="name"></div><div class="price"></div></div>
+        <div class="inputs">
+          <label class="field"><input inputmode="decimal" placeholder="0" data-k="q"><small></small></label>
+          ${pct ? `<label class="field pct"><input inputmode="decimal" placeholder="%" data-k="p"><small>%</small></label>` : ""}
+        </div><div class="sum"></div>`;
+      row.querySelector(".name").textContent = title;
+      row.querySelector(".price").textContent = `${fmt(price)} грн/${unit}` + (pct ? " чистого" : "");
+      row.querySelector("small").textContent = unit;
+      row.querySelectorAll("input").forEach((inp) => inp.addEventListener("input", () => {
+        const s = state[id] || (state[id] = {});
+        s[inp.dataset.k] = inp.value;
+        update();
+      }));
+      card.appendChild(row);
+      items.push({ id, title, unit, price, pct, row, group, sec });
+    });
+    list.appendChild(sec);
+    const chip = document.createElement("button");
+    chip.className = "chip"; chip.textContent = group;
+    chip.onclick = () => { document.getElementById("q").value = ""; filter("");
+      window.scrollTo({ top: sec.offsetTop - document.querySelector(".top").offsetHeight + 4, behavior: "smooth" }); };
+    chips.appendChild(chip);
+  });
+}
+
+function lineOf(it) {
+  const s = state[it.id]; if (!s) return null;
+  const q = num(s.q); if (!q) return null;
+  let p = it.price, pct = 0;
+  if (it.pct) { pct = num(s.p); if (pct > 100) pct /= 10; if (!pct || pct > 100) return { q, pct: 0, sum: 0, needPct: true }; p = p * pct / 100; }
+  return { q, pct, p, sum: q * p };
+}
+
+function update() {
+  let total = 0, count = 0, needPct = false;
+  for (const it of items) {
+    const l = lineOf(it);
+    it.row.classList.toggle("on", !!(l && l.sum));
+    const sumEl = it.row.querySelector(".sum");
+    if (l && l.sum) { total += l.sum; count++;
+      sumEl.textContent = `${l.q} ${it.unit} × ${fmt(l.p)} = ${fmt(l.sum)} грн`; }
+    if (l && l.needPct) needPct = true;
+  }
+  document.getElementById("total").textContent = fmt(total) + " грн";
+  document.getElementById("clear").hidden = !count;
+  document.getElementById("send").disabled = !count;
+  if (inTg) {
+    if (count) {
+      tg.MainButton.setParams({ text: `Оформити заявку · ${fmt(total)} грн`, is_visible: true, is_active: true });
+    } else tg.MainButton.hide();
+  }
+}
+
+function payload() {
+  const i = [];
+  for (const it of items) { const l = lineOf(it); if (l && l.sum) i.push(it.pct ? [it.id, l.q, l.pct] : [it.id, l.q]); }
+  return JSON.stringify({ v: 1, i });
+}
+
+function send() {
+  const data = payload();
+  if (inTg) { tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success"); tg.sendData(data); }
+  else alert("Відкрийте калькулятор через бота в Telegram, щоб оформити заявку.");
+}
+
+function filter(q) {
+  q = q.trim().toLowerCase();
+  let shown = 0;
+  for (const it of items) { const ok = !q || (it.title + " " + it.group).toLowerCase().includes(q);
+    it.row.style.display = ok ? "" : "none"; if (ok) shown++; }
+  document.querySelectorAll("section").forEach((sec) => {
+    sec.style.display = [...sec.querySelectorAll(".row")].some((r) => r.style.display !== "none") ? "" : "none"; });
+  let e = document.querySelector(".empty");
+  if (!shown && !e) { e = document.createElement("div"); e.className = "empty"; e.textContent = "Нічого не знайдено"; document.getElementById("list").appendChild(e); }
+  if (shown && e) e.remove();
+}
+
+document.getElementById("q").addEventListener("input", (e) => filter(e.target.value));
+document.getElementById("send").onclick = send;
+document.getElementById("clear").onclick = () => {
+  for (const k in state) delete state[k];
+  document.querySelectorAll(".row input").forEach((i) => (i.value = ""));
+  update();
+};
+if (inTg) tg.MainButton.onClick(send);
+
+loadData().then((d) => { render(d); update(); }).catch(() => {
+  document.getElementById("list").innerHTML =
+    '<div class="empty">Не вдалося завантажити ціни. Відкрийте калькулятор через кнопку в боті.</div>';
+});
+</script>
+</body>
+</html>
