@@ -123,7 +123,7 @@ function render(data) {
           ${pct ? `<label class="field pct"><input inputmode="decimal" placeholder="%" data-k="p"><small>%</small></label>` : ""}
         </div><div class="sum"></div>`;
       row.querySelector(".name").textContent = title;
-      row.querySelector(".price").textContent = `${fmt(price)} грн/${unit}` + (pct ? " чистого" : "");
+      row.querySelector(".price").textContent = `${fmt(price)} грн/${unit}` + (pct === 2 ? " за 1%" : pct ? " чистого" : "");
       row.querySelector("small").textContent = unit;
       row.querySelectorAll("input").forEach((inp) => inp.addEventListener("input", () => {
         const s = state[id] || (state[id] = {});
@@ -146,7 +146,7 @@ function lineOf(it) {
   const s = state[it.id]; if (!s) return null;
   const q = num(s.q); if (!q) return null;
   let p = it.price, pct = 0;
-  if (it.pct) { pct = num(s.p); if (pct > 100) pct /= 10; if (!pct || pct > 100) return { q, pct: 0, sum: 0, needPct: true }; p = p * pct / 100; }
+  if (it.pct) { pct = num(s.p); if (pct > 100) pct /= 10; if (!pct || pct > 100) return { q, pct: 0, sum: 0, needPct: true }; p = it.pct === 2 ? p * pct : p * pct / 100; }
   return { q, pct, p, sum: q * p };
 }
 
